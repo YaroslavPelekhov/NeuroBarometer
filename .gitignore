@@ -1,0 +1,31 @@
+# Данные — скачиваются/записываются отдельно
+data/raw_deap/
+data/raw_barometer/
+data/epochs/
+data/features/
+
+# Результаты и модели — не в git, но локально сохраняются
+models/
+results/
+
+# Python
+__pycache__/
+*.pyc
+*.pyo
+.venv/
+venv/
+env/
+
+# OS
+.DS_Store
+Thumbs.db
+
+# IDE
+.vscode/
+.idea/
+
+# Jupyter
+.ipynb_checkpoints/
+
+# Логи
+*.log
