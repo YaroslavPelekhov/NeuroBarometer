@@ -59,11 +59,13 @@ class Features:
         Если source — путь к файлу, данные загружаются автоматически.
         Если source — Data объект, вызывайте extract_* методы для заполнения.
         """
-        self.eeg    = None    # (n_trials * n_wins, n_eeg_feat)
-        self.ppg    = None    # (n_trials * n_wins, 12)
-        self.gsr    = None    # (n_trials * n_wins, 8)
+        self.eeg    = None    # (total_wins, n_eeg_feat)
+        self.ppg    = None    # (total_wins, 12)
+        self.gsr    = None    # (total_wins, 8)
         self.labels = None    # (n_trials, 2)
-        self.n_wins = None    # окон на триал
+        self.n_wins = None    # окон в первом триале (для обратной совместимости)
+        self.wins_per_trial = None   # [n_wins_t0, n_wins_t1, ...] — для переменных длин
+        self.eeg_ch_names   = None   # имена EEG-каналов (для маппинга при инференсе)
         self._epochs = None   # ссылка на mne.Epochs (из Data)
 
         if source is None:
@@ -95,7 +97,7 @@ class Features:
         """
         if bands is None:
             bands = _BANDS
-        self.eeg, labels, self.n_wins = self._extract_modal(
+        self.eeg, labels, self.n_wins, wins_per_trial, ch_names = self._extract_modal(
             modal='eeg',
             extractor=lambda win, sf: self._eeg_feat(win, sf, bands),
             window_sec=window_sec,
@@ -103,6 +105,9 @@ class Features:
         )
         if self.labels is None:
             self.labels = labels
+        if self.wins_per_trial is None:
+            self.wins_per_trial = wins_per_trial
+        self.eeg_ch_names = ch_names
         return self
 
     def extract_ppg_hrv(
@@ -119,7 +124,7 @@ class Features:
         window_sec : длина окна в секундах
         stride_sec : шаг окна в секундах
         """
-        self.ppg, labels, n_wins = self._extract_modal(
+        self.ppg, labels, n_wins, wins_per_trial, _ = self._extract_modal(
             modal='ppg',
             extractor=self._ppg_feat,
             window_sec=window_sec,
@@ -129,6 +134,8 @@ class Features:
             self.labels = labels
         if self.n_wins is None:
             self.n_wins = n_wins
+        if self.wins_per_trial is None:
+            self.wins_per_trial = wins_per_trial
         return self
 
     def extract_gsr_eda(
@@ -144,7 +151,7 @@ class Features:
         window_sec : длина окна в секундах
         stride_sec : шаг окна в секундах
         """
-        self.gsr, labels, n_wins = self._extract_modal(
+        self.gsr, labels, n_wins, wins_per_trial, _ = self._extract_modal(
             modal='gsr',
             extractor=self._gsr_feat,
             window_sec=window_sec,
@@ -154,6 +161,8 @@ class Features:
             self.labels = labels
         if self.n_wins is None:
             self.n_wins = n_wins
+        if self.wins_per_trial is None:
+            self.wins_per_trial = wins_per_trial
         return self
 
     # ── Сохранение / загрузка ──────────────────────────────────────────────────
@@ -171,6 +180,10 @@ class Features:
             arrays['ppg'] = self.ppg
         if self.gsr is not None:
             arrays['gsr'] = self.gsr
+        if self.wins_per_trial is not None:
+            arrays['wins_per_trial'] = np.array(self.wins_per_trial, dtype=np.int32)
+        if self.eeg_ch_names is not None:
+            arrays['eeg_ch_names'] = np.array(self.eeg_ch_names, dtype=object)
         np.savez(str(path), **arrays)
         shapes = {k: v.shape for k, v in arrays.items() if hasattr(v, 'shape') and v.ndim > 0}
         print(f'Признаки сохранены: {path}  {shapes}')
@@ -183,6 +196,10 @@ class Features:
         self.eeg    = d['eeg']    if 'eeg'    in d.files else None
         self.ppg    = d['ppg']    if 'ppg'    in d.files else None
         self.gsr    = d['gsr']    if 'gsr'    in d.files else None
+        self.wins_per_trial = (list(d['wins_per_trial'].astype(int))
+                               if 'wins_per_trial' in d.files else None)
+        self.eeg_ch_names   = (list(d['eeg_ch_names'])
+                               if 'eeg_ch_names' in d.files else None)
 
     # ── Общий метод извлечения ─────────────────────────────────────────────────
 
@@ -198,8 +215,10 @@ class Features:
         win_n  = int(window_sec * sfreq)
         str_n  = int(stride_sec * sfreq)
 
+        ch_names = None
         if modal == 'eeg':
             idx = mne.pick_types(epochs.info, eeg=True, exclude=[])
+            ch_names = [epochs.ch_names[i] for i in idx]
             def get_sig(trial):
                 return trial[idx]
         else:
@@ -212,6 +231,7 @@ class Features:
         n_trials = data.shape[0]
         all_feats = []
         n_wins = None
+        wins_per_trial = []
 
         for t in range(n_trials):
             sig = get_sig(data[t])
@@ -226,6 +246,7 @@ class Features:
             wins = _windows(n_samples, win_n, str_n)
             if n_wins is None:
                 n_wins = len(wins)
+            wins_per_trial.append(len(wins))
 
             for s, e in wins:
                 win = sig[..., s:e]
@@ -238,7 +259,7 @@ class Features:
         else:
             labels = np.full((n_trials, 2), -1, dtype=np.int64)
 
-        return np.array(all_feats, dtype=np.float32), labels, n_wins
+        return np.array(all_feats, dtype=np.float32), labels, n_wins, wins_per_trial, ch_names
 
     # ── Вычисление признаков ───────────────────────────────────────────────────
 

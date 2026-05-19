@@ -215,40 +215,67 @@ class Model:
                 'или вызовите train_loso() / train_sd().'
             )
         self.net.eval()
-        n_wins = self.meta.get('n_wins', features.n_wins)
 
         eeg = features.eeg.copy()
         ppg = features.ppg.copy()
         gsr = features.gsr.copy()
 
-        # Адаптация размерности EEG (лишние отбрасываем, недостающие — нули)
         in_eeg = self.meta.get('in_eeg', eeg.shape[1])
-        if eeg.shape[1] != in_eeg:
-            adapted  = np.zeros((eeg.shape[0], in_eeg), dtype=np.float32)
-            copy_n   = min(eeg.shape[1], in_eeg)
-            adapted[:, :copy_n] = eeg[:, :copy_n]
+
+        # Маппинг EEG-каналов в порядок обучающего датасета.
+        # Если каналы NeuroBarometer (SHARED_CH), переставляем в DEAP-порядок.
+        eeg_ch = getattr(features, 'eeg_ch_names', None)
+        if eeg_ch is not None and eeg.shape[1] != in_eeg:
+            from src.data import _DEAP_EEG_CH
+            n_feat_per_ch = eeg.shape[1] // len(eeg_ch)
+            eeg_out = np.zeros((eeg.shape[0], in_eeg), dtype=np.float32)
+            for b_idx, ch in enumerate(eeg_ch):
+                if ch in _DEAP_EEG_CH:
+                    d_idx = _DEAP_EEG_CH.index(ch)
+                    dst_s = d_idx * n_feat_per_ch
+                    dst_e = dst_s + n_feat_per_ch
+                    if dst_e <= in_eeg:
+                        eeg_out[:, dst_s:dst_e] = eeg[:, b_idx*n_feat_per_ch:(b_idx+1)*n_feat_per_ch]
+            eeg = eeg_out
+        elif eeg.shape[1] != in_eeg:
+            # Наивная адаптация (обратная совместимость)
+            adapted = np.zeros((eeg.shape[0], in_eeg), dtype=np.float32)
+            adapted[:, :min(eeg.shape[1], in_eeg)] = eeg[:, :min(eeg.shape[1], in_eeg)]
             eeg = adapted
 
-        # Нормализация: сначала per-subject Z-score (как при обучении),
-        # затем глобальный скейлер из обучения.
+        # Нормализация: per-subject Z-score, затем глобальный скейлер
         for arr in (eeg, ppg, gsr):
             sc = StandardScaler()
             arr[:] = sc.fit_transform(arr)
-
         if self._scalers:
             eeg = self._scalers['eeg'].transform(eeg)
             ppg = self._scalers['ppg'].transform(ppg)
             gsr = self._scalers['gsr'].transform(gsr)
 
-        n_trials = eeg.shape[0] // n_wins
+        # Определяем структуру триалов
+        n_wins_model = self.meta.get('n_wins', features.n_wins)
+        wins_per_trial = getattr(features, 'wins_per_trial', None)
 
-        def to_seq(arr):
-            return torch.from_numpy(
-                arr.reshape(n_trials, n_wins, -1)
-            ).float().to(DEVICE)
+        if wins_per_trial is not None:
+            n_trials = len(wins_per_trial)
+        else:
+            # Равномерные триалы (DEAP)
+            n_trials = eeg.shape[0] // n_wins_model
+            wins_per_trial = [n_wins_model] * n_trials
+
+        # Строим тензоры (n_trials, n_wins_model, feat) с zero-padding
+        def to_padded(arr):
+            n_feat = arr.shape[1]
+            out = np.zeros((n_trials, n_wins_model, n_feat), dtype=np.float32)
+            offset = 0
+            for t, nw in enumerate(wins_per_trial):
+                take = min(nw, n_wins_model)
+                out[t, :take] = arr[offset:offset + take]
+                offset += nw
+            return torch.from_numpy(out).float().to(DEVICE)
 
         with torch.no_grad():
-            vl, al = self.net(to_seq(eeg), to_seq(ppg), to_seq(gsr))
+            vl, al = self.net(to_padded(eeg), to_padded(ppg), to_padded(gsr))
 
         vp = torch.softmax(vl, 1)[:, 1].cpu().numpy()
         ap = torch.softmax(al, 1)[:, 1].cpu().numpy()

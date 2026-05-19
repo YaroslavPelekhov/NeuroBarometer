@@ -177,7 +177,7 @@ class Data:
 
         # Ресемплирование до target_sfreq
         if not np.isclose(raw_eeg.info['sfreq'], target_sfreq):
-            print(f'  Ресемплирование → {target_sfreq:.0f} Гц...')
+            print(f'  Ресемплирование -> {target_sfreq:.0f} Гц...')
             for raw in (raw_eeg, raw_gsr, raw_ppg):
                 raw.resample(target_sfreq, verbose=False)
 
