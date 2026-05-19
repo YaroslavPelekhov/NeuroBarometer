@@ -59,7 +59,7 @@ def main():
         data = Data().from_deap(dat_path, subject_id=sid)
         data.save(fif_path)
 
-    print('\nГотово. Для просмотра в Python:')
+    print('\nКонвертация завершена. Для просмотра в Python:')
     print("  import mne; mne.read_epochs('data/epochs/deap/s01_epo.fif').plot()")
 
 

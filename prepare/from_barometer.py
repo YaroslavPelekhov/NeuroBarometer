@@ -54,7 +54,7 @@ def main():
     out_path = Path(args.out)
     out_path.parent.mkdir(parents=True, exist_ok=True)
 
-    print('Создание MNE Epochs из NeuroBarometer файлов...\n')
+    print('Преобразование файлов NeuroBarometer в формат MNE Epochs...\n')
 
     data = Data().from_barometer(
         eeg_bdf       = Path(args.eeg),

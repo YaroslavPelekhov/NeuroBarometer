@@ -83,7 +83,7 @@ class Data:
         gsr = data[:, 36,  baseline_n:].astype(np.float32)   # (40, 7680)
         ppg = data[:, 38,  baseline_n:].astype(np.float32)   # (40, 7680)
 
-        # Бинаризация по медиане субъекта — даёт ~50/50 баланс классов
+        # Бинаризация по медиане субъекта обеспечивает сбалансированное распределение классов
         val_bin = (labels[:, 0] > np.median(labels[:, 0])).astype(np.int64)
         ar_bin  = (labels[:, 1] > np.median(labels[:, 1])).astype(np.int64)
 
@@ -193,12 +193,12 @@ class Data:
             ppg_data[:, :min_len],
         ], axis=0)  # (21, min_len)
 
-        print('  Парсинг протокола...')
+        print('  Чтение протокола...')
         protocol = self._parse_protocol(protocol_xlsx)
         n_trials = len(protocol)
         print(f'  Найдено триалов: {n_trials}')
 
-        # Нарезка триалов (zero-padding до максимальной длины)
+        # Нарезка на триалы с дополнением нулями до максимальной длины
         max_samples = int(protocol['duration_sec'].max() * target_sfreq)
         n_ch        = data_all.shape[0]
         epochs_data = np.zeros((n_trials, n_ch, max_samples), dtype=np.float32)

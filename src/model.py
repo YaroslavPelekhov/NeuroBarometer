@@ -12,8 +12,8 @@
   # result: {'valence': array, 'arousal': array, 'val_prob': array, 'ar_prob': array}
 
 Несовпадение числа EEG-каналов (DEAP vs NeuroBarometer):
-  model.fit() автоматически адаптирует размерность:
-  лишние признаки отбрасываются, недостающие заполняются нулями.
+  model.fit() автоматически выполняет маппинг каналов или адаптацию размерности;
+  недостающие признаки заполняются нулями.
 """
 import numpy as np
 import torch
@@ -70,8 +70,8 @@ class Model:
         ids    = sorted(features_dict.keys())
         n_wins = features_dict[ids[0]].n_wins
 
-        # Per-subject Z-score — стандарт для межсубъектного EEG.
-        # Убирает индивидуальные различия в абсолютных амплитудах сигналов.
+        # По-субъектная Z-нормализация устраняет индивидуальные различия
+        # в абсолютных амплитудах сигналов — стандартный приём для межсубъектного EEG.
         features_dict = self._per_subj_scale(features_dict)
 
         results = {}
@@ -144,7 +144,7 @@ class Model:
         ids    = sorted(features_dict.keys())
         n_wins = features_dict[ids[0]].n_wins
 
-        # Per-subject Z-score
+        # По-субъектная Z-нормализация
         features_dict = self._per_subj_scale(features_dict)
 
         results = {}
@@ -238,12 +238,12 @@ class Model:
                         eeg_out[:, dst_s:dst_e] = eeg[:, b_idx*n_feat_per_ch:(b_idx+1)*n_feat_per_ch]
             eeg = eeg_out
         elif eeg.shape[1] != in_eeg:
-            # Наивная адаптация (обратная совместимость)
+            # Адаптация размерности без маппинга каналов (обратная совместимость)
             adapted = np.zeros((eeg.shape[0], in_eeg), dtype=np.float32)
             adapted[:, :min(eeg.shape[1], in_eeg)] = eeg[:, :min(eeg.shape[1], in_eeg)]
             eeg = adapted
 
-        # Нормализация: per-subject Z-score, затем глобальный скейлер
+        # Нормализация: по-субъектная Z-нормализация, затем глобальное масштабирование
         for arr in (eeg, ppg, gsr):
             sc = StandardScaler()
             arr[:] = sc.fit_transform(arr)
@@ -259,11 +259,11 @@ class Model:
         if wins_per_trial is not None:
             n_trials = len(wins_per_trial)
         else:
-            # Равномерные триалы (DEAP)
+            # Равномерная длина триалов (DEAP-формат)
             n_trials = eeg.shape[0] // n_wins_model
             wins_per_trial = [n_wins_model] * n_trials
 
-        # Строим тензоры (n_trials, n_wins_model, feat) с zero-padding
+        # Формирование тензоров с дополнением нулями до n_wins_model
         def to_padded(arr):
             n_feat = arr.shape[1]
             out = np.zeros((n_trials, n_wins_model, n_feat), dtype=np.float32)
@@ -362,7 +362,7 @@ class Model:
         import copy
         out = {}
         for sid, f in features_dict.items():
-            f2 = copy.copy(f)   # shallow copy — labels / n_wins остаются общими
+            f2 = copy.copy(f)   # поверхностное копирование: поля labels и n_wins используются совместно
             for k in ('eeg', 'ppg', 'gsr'):
                 arr = getattr(f, k)
                 if arr is not None:

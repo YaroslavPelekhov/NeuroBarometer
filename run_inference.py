@@ -92,7 +92,7 @@ def main():
         result = model.fit(features)
         setattr(report, model_name, result)
 
-        # Точность (если есть истинные метки)
+        # Оценка точности при наличии истинных меток
         labels = features.labels
         if labels is not None and labels[0, 0] != -1:
             v_acc = float((result['valence'] == labels[:, 0]).mean() * 100)

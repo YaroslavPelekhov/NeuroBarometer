@@ -26,9 +26,9 @@ class Report:
     """Хранит результаты и умеет их визуализировать и сохранять."""
 
     def __init__(self):
-        # Атрибуты задаются снаружи под конкретную задачу:
-        #   report.valence = results_dict     (от train_loso/train_sd)
-        #   report.emo     = prediction_dict  (от model.fit)
+        # Атрибуты устанавливаются вызывающим кодом:
+        #   report.valence = results_dict     (результат train_loso / train_sd)
+        #   report.emo     = prediction_dict  (результат model.fit)
         #   report.cogn    = prediction_dict
         pass
 
@@ -63,7 +63,7 @@ class Report:
         for attr in vars(self):
             val = getattr(self, attr)
             try:
-                # Конвертируем numpy типы в стандартные Python типы
+                # Преобразование типов NumPy в стандартные типы Python для JSON-сериализации
                 data[attr] = json.loads(
                     json.dumps(val, default=self._json_default)
                 )
@@ -110,7 +110,7 @@ class Report:
             return float(obj)
         if isinstance(obj, np.ndarray):
             return obj.tolist()
-        raise TypeError(f'Не сериализуется: {type(obj)}')
+        raise TypeError(f'Неподдерживаемый тип для JSON-сериализации: {type(obj)}')
 
     @staticmethod
     def _plot_subject_accuracy(results: dict, save_path: str, title: str = ''):

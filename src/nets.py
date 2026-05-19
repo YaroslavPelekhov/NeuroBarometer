@@ -86,17 +86,17 @@ class TemporalNet(nn.Module):
         """
         B, T, _ = eeg.shape
 
-        # Кодируем каждое окно независимо (объединяем batch и time)
+        # Кодирование каждого окна независимо (объединение batch- и time-измерений)
         e = self.eeg_enc(eeg.reshape(B * T, -1)).reshape(B, T, -1)
         p = self.ppg_enc(ppg.reshape(B * T, -1)).reshape(B, T, -1)
         g = self.gsr_enc(gsr.reshape(B * T, -1)).reshape(B, T, -1)
 
-        # Слияние модальностей → (B, T, 128)
+        # Конкатенация мультимодальных представлений: (B, T, 128)
         h = self.fusion(torch.cat([e, p, g], dim=-1))
 
         # GRU по последовательности окон
         _, hn = self.gru(h)
-        # hn: (n_layers * 2, B, 64) — берём последний слой, оба направления
+        # hn: (n_layers * 2, B, 64) — последний слой двунаправленного GRU
         emb = torch.cat([hn[-2], hn[-1]], dim=-1)   # (B, 128)
 
         return self.val_head(emb), self.ar_head(emb)

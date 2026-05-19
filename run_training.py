@@ -126,7 +126,7 @@ def main():
     setattr(report, args.protocol, results)
     report.plot(save_dir=RESULTS_DIR)
 
-    print(f'\nГотово.')
+    print(f'\nОбучение завершено.')
     print(f'  Модель:  {model_path}')
     print(f'  Метрики: {result_path}')
     print(f'  Графики: {RESULTS_DIR}/')

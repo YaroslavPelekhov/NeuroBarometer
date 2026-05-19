@@ -73,7 +73,7 @@ class Features:
         elif isinstance(source, (str, Path)):
             self._load(Path(source))
         else:
-            # Предполагаем Data объект
+            # Источник — объект Data
             self._epochs = source.epochs
 
     # ── Методы извлечения признаков ────────────────────────────────────────────
