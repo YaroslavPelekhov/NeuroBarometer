@@ -69,6 +69,11 @@ class Model:
         """
         ids    = sorted(features_dict.keys())
         n_wins = features_dict[ids[0]].n_wins
+
+        # Per-subject Z-score — стандарт для межсубъектного EEG.
+        # Убирает индивидуальные различия в абсолютных амплитудах сигналов.
+        features_dict = self._per_subj_scale(features_dict)
+
         results = {}
 
         print(f'LOSO: {len(ids)} субъектов, {n_wins} окон/триал, устройство: {DEVICE}')
@@ -138,6 +143,10 @@ class Model:
 
         ids    = sorted(features_dict.keys())
         n_wins = features_dict[ids[0]].n_wins
+
+        # Per-subject Z-score
+        features_dict = self._per_subj_scale(features_dict)
+
         results = {}
 
         print(f'SD: {len(ids)} субъектов, {n_folds}-fold, устройство: {DEVICE}')
@@ -220,15 +229,16 @@ class Model:
             adapted[:, :copy_n] = eeg[:, :copy_n]
             eeg = adapted
 
-        # Нормализация
+        # Нормализация: сначала per-subject Z-score (как при обучении),
+        # затем глобальный скейлер из обучения.
+        for arr in (eeg, ppg, gsr):
+            sc = StandardScaler()
+            arr[:] = sc.fit_transform(arr)
+
         if self._scalers:
             eeg = self._scalers['eeg'].transform(eeg)
             ppg = self._scalers['ppg'].transform(ppg)
             gsr = self._scalers['gsr'].transform(gsr)
-        else:
-            for arr in (eeg, ppg, gsr):
-                sc = StandardScaler()
-                arr[:] = sc.fit_transform(arr)
 
         n_trials = eeg.shape[0] // n_wins
 
@@ -309,6 +319,30 @@ class Model:
             Xtr_out[k] = sc.transform(Xtr[k])
             Xte_out[k] = sc.transform(Xte[k])
         return Xtr_out, Xte_out
+
+    @staticmethod
+    def _per_subj_scale(features_dict):
+        """
+        Per-subject Z-score нормализация признаков.
+
+        Стандартный приём для межсубъектного EEG:
+        убирает индивидуальные различия в абсолютных амплитудах (смещение/масштаб),
+        сохраняя относительные паттерны, связанные с эмоциональным состоянием.
+
+        Возвращает новый словарь с нормализованными копиями;
+        оригинальный features_dict и исходные кэши не изменяются.
+        """
+        import copy
+        out = {}
+        for sid, f in features_dict.items():
+            f2 = copy.copy(f)   # shallow copy — labels / n_wins остаются общими
+            for k in ('eeg', 'ppg', 'gsr'):
+                arr = getattr(f, k)
+                if arr is not None:
+                    sc = StandardScaler()
+                    setattr(f2, k, sc.fit_transform(arr).astype(np.float32))
+            out[sid] = f2
+        return out
 
     def _train_fold(
         self,
