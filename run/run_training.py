@@ -7,44 +7,36 @@
   3. Обучить модель (LOSO или Subject-Dependent протокол)
   4. Сохранить модель, метрики и графики
 
-Как запустить:
-  python run_training.py                           # LOSO, папка data/epochs/deap/
-  python run_training.py --protocol sd             # Subject-Dependent
-  python run_training.py --epochs_dir data/epochs/barometer/
+Как запустить (из корня репозитория):
+  python run/run_training.py                              # LOSO, папка data/epochs/deap/
+  python run/run_training.py --protocol sd               # Subject-Dependent
+  python run/run_training.py --epochs_dir data/epochs/barometer/
 
 Что сохраняется:
   models/deap_loso.pt          — веса обученной модели
   results/loso_results.json    — точность по каждому субъекту
   results/loso_accuracy.png    — график точности
+
+Гиперпараметры: run/hparams.py
 """
 import argparse
 import json
 import sys
 from pathlib import Path
 
+_ROOT = Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(_ROOT))
 sys.path.insert(0, str(Path(__file__).parent))
 
+from hparams import WIN_SEC, STRIDE_SEC, EPOCHS, LR, WEIGHT_DECAY, BATCH_SIZE, PATIENCE
+from config import DATA, MODELS, RESULTS
 from src.data import Data
 from src.features import Features
 from src.model import Model
 from src.nets import TemporalNet
 from src.report import Report
 
-# ── Настройки ─────────────────────────────────────────────────────────────────
-FEATURES_DIR = Path('data/features')
-MODELS_DIR   = Path('models')
-RESULTS_DIR  = Path('results')
-
-# Параметры извлечения признаков
-WIN_SEC    = 2.0    # длина окна, секунды
-STRIDE_SEC = 1.0    # шаг окна, секунды
-
-# Гиперпараметры обучения
-EPOCHS       = 100
-LR           = 1e-3
-WEIGHT_DECAY = 1e-4
-BATCH_SIZE   = 16
-PATIENCE     = 15
+FEATURES_DIR = DATA / 'features'
 
 
 def load_or_extract(fif_path: Path, cache_dir: Path) -> Features:
@@ -73,12 +65,12 @@ def main():
     parser = argparse.ArgumentParser(description='Обучение TemporalNet')
     parser.add_argument('--protocol',   choices=['loso', 'sd'], default='loso',
                         help='Протокол: loso (кросс-субъектный) или sd (внутрисубъектный)')
-    parser.add_argument('--epochs_dir', type=Path, default=Path('data/epochs/deap'),
-                        help='Папка с .fif файлами субъектов')
+    parser.add_argument('--epochs_dir', type=Path, default=DATA / 'epochs' / 'deap',
+                        help='Директория с .fif файлами субъектов')
     args = parser.parse_args()
 
-    MODELS_DIR.mkdir(parents=True, exist_ok=True)
-    RESULTS_DIR.mkdir(parents=True, exist_ok=True)
+    MODELS.mkdir(parents=True, exist_ok=True)
+    RESULTS.mkdir(parents=True, exist_ok=True)
 
     # ── Загрузка признаков ────────────────────────────────────────────────────
     fif_files = sorted(args.epochs_dir.glob('*_epo.fif'))
@@ -112,8 +104,8 @@ def main():
         )
 
     # ── Сохранение ────────────────────────────────────────────────────────────
-    model_path  = MODELS_DIR  / f'deap_{args.protocol}.pt'
-    result_path = RESULTS_DIR / f'{args.protocol}_results.json'
+    model_path  = MODELS  / f'deap_{args.protocol}.pt'
+    result_path = RESULTS / f'{args.protocol}_results.json'
 
     model.save(model_path)
 
@@ -124,12 +116,12 @@ def main():
     # ── График ────────────────────────────────────────────────────────────────
     report = Report()
     setattr(report, args.protocol, results)
-    report.plot(save_dir=RESULTS_DIR)
+    report.plot(save_dir=RESULTS)
 
     print(f'\nОбучение завершено.')
     print(f'  Модель:  {model_path}')
     print(f'  Метрики: {result_path}')
-    print(f'  Графики: {RESULTS_DIR}/')
+    print(f'  Графики: {RESULTS}/')
 
 
 if __name__ == '__main__':

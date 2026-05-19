@@ -8,43 +8,38 @@
   4. Получить предсказания
   5. Сохранить результаты
 
-Как запустить:
-  # На данных NeuroBarometer (после prepare/from_barometer.py):
-  python run_inference.py \\
-    --model  models/deap_loso.pt \\
+Как запустить (из корня репозитория):
+  python run/run_inference.py \
+    --model  models/deap_loso.pt \
     --epochs data/epochs/barometer/session01_epo.fif
 
-  # На данных DEAP (для проверки):
-  python run_inference.py \\
-    --model  models/deap_loso.pt \\
-    --epochs data/epochs/deap/s01_epo.fif
-
-  # Несколько моделей на одну запись (например, эмоции + когнитивная нагрузка):
-  python run_inference.py \\
-    --model  models/deap_loso.pt models/cogn_loso.pt \\
+  # Несколько моделей на одну запись (эмоции + когнитивная нагрузка):
+  python run/run_inference.py \
+    --model  models/deap_loso.pt models/cogn_loso.pt \
     --epochs data/epochs/barometer/session01_epo.fif
 
 Что сохраняется:
   results/inference_session01.csv   — предсказания по триалам
   results/inference_session01.json  — то же + точность (если есть метки)
+
+Гиперпараметры: run/hparams.py
 """
 import argparse
 import sys
 from pathlib import Path
 
+_ROOT = Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(_ROOT))
 sys.path.insert(0, str(Path(__file__).parent))
 
+from hparams import WIN_SEC, STRIDE_SEC
+from config import DATA, RESULTS
 from src.data import Data
 from src.features import Features
 from src.model import Model
 from src.report import Report
 
-# Параметры извлечения признаков (должны совпадать с обучением)
-WIN_SEC    = 2.0
-STRIDE_SEC = 1.0
-
-FEATURES_DIR = Path('data/features')
-RESULTS_DIR  = Path('results')
+FEATURES_DIR = DATA / 'features'
 
 
 def main():
@@ -57,7 +52,7 @@ def main():
                         help='Имя результата (без расширения); по умолчанию — имя .fif файла')
     args = parser.parse_args()
 
-    RESULTS_DIR.mkdir(parents=True, exist_ok=True)
+    RESULTS.mkdir(parents=True, exist_ok=True)
 
     # ── Загрузка записи ───────────────────────────────────────────────────────
     fif_path = Path(args.epochs)
@@ -85,7 +80,7 @@ def main():
 
     for model_path in args.model:
         model_path = Path(model_path)
-        model_name = model_path.stem   # например 'deap_loso'
+        model_name = model_path.stem
 
         print(f'\nЗагрузка модели: {model_path}')
         model  = Model(model_path)
@@ -100,9 +95,9 @@ def main():
             print(f'  Точность: Val {v_acc:.1f}%  Ar {a_acc:.1f}%')
 
     # ── Сохранение ────────────────────────────────────────────────────────────
-    report.save(RESULTS_DIR / f'inference_{stem}.json')
+    report.save(RESULTS / f'inference_{stem}.json')
 
-    # CSV для первой модели (наиболее частый случай)
+    # Экспорт в CSV для первой модели
     first_model = Path(args.model[0]).stem
     if hasattr(report, first_model):
         df = report.to_dataframe(first_model)
@@ -110,7 +105,7 @@ def main():
             for col in ('stimulus', 'duration_sec'):
                 if col in data.epochs.metadata.columns:
                     df[col] = data.epochs.metadata[col].values
-        csv_path = RESULTS_DIR / f'inference_{stem}.csv'
+        csv_path = RESULTS / f'inference_{stem}.csv'
         df.to_csv(csv_path, index=False, encoding='utf-8')
         print(f'\nТаблица:\n{df.to_string(index=False)}')
         print(f'\nCSV: {csv_path}')

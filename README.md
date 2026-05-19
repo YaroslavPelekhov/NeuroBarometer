@@ -35,8 +35,11 @@ neurobarometer-pipeline/
 │   ├── model.py              # Класс Model — обучение и инференс
 │   └── report.py             # Класс Report — графики и сохранение
 │
-├── run_training.py           # Точка входа: обучение
-├── run_inference.py          # Точка входа: предсказание
+├── run/
+│   ├── hparams.py            # Все гиперпараметры (окно, LR, epochs, ...)
+│   ├── run_training.py       # Точка входа: обучение
+│   └── run_inference.py      # Точка входа: предсказание
+│
 ├── config.py                 # Пути к папкам и DEVICE
 └── requirements.txt
 ```
@@ -91,13 +94,13 @@ epochs.plot()            # интерактивный просмотр
 
 ```bash
 # LOSO (кросс-субъектный — честный)
-python run_training.py --protocol loso
+python run/run_training.py --protocol loso
 
 # Subject-Dependent (внутрисубъектный)
-python run_training.py --protocol sd
+python run/run_training.py --protocol sd
 
 # Из другой папки с .fif файлами
-python run_training.py --epochs_dir data/epochs/barometer/
+python run/run_training.py --epochs_dir data/epochs/barometer/
 ```
 
 Что сохраняется:
@@ -108,14 +111,14 @@ python run_training.py --epochs_dir data/epochs/barometer/
 #### Инференс
 
 ```bash
-python run_inference.py \
+python run/run_inference.py \
   --model  models/deap_loso.pt \
   --epochs data/epochs/barometer/session01_epo.fif
 ```
 
 Несколько моделей на одну запись:
 ```bash
-python run_inference.py \
+python run/run_inference.py \
   --model  models/deap_loso.pt models/cogn_loso.pt \
   --epochs data/epochs/barometer/session01_epo.fif
 ```
