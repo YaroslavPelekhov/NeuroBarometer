@@ -272,8 +272,9 @@ class Features:
         rr      = np.diff(peaks) / sfreq * 1000
         mean_hr = 60_000 / (np.mean(rr) + 1e-8)
         sdnn    = float(np.std(rr))
-        rmssd   = float(np.sqrt(np.mean(np.diff(rr) ** 2)))
-        pnn50   = float(np.mean(np.abs(np.diff(rr)) > 50) * 100)
+        drr     = np.diff(rr)
+        rmssd   = float(np.sqrt(np.mean(drr ** 2))) if len(drr) > 0 else 0.0
+        pnn50   = float(np.mean(np.abs(drr) > 50) * 100) if len(drr) > 0 else 0.0
 
         nperseg = min(len(win), int(4 * sfreq))
         freqs, psd = welch(win.astype(np.float64), fs=sfreq, nperseg=nperseg)
